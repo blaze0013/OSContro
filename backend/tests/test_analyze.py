@@ -33,47 +33,77 @@ def mock_gemma_generate():
         mock.return_value = MockResponse()
         yield mock
 
-def test_analyze_fixture_mode():
+@pytest.fixture
+def mock_auth_user(monkeypatch):
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "test-project")
+    with patch("google.oauth2.id_token.verify_firebase_token") as mock_verify:
+        mock_verify.return_value = {
+            "user_id": "test_uid",
+            "name": "Test User",
+            "email": "test@example.com",
+            "picture": "http://example.com/pic.jpg",
+            "firebase": {"sign_in_provider": "google.com"},
+        }
+        yield {"Authorization": "Bearer validtoken"}
+
+
+def test_analyze_fixture_mode(mock_auth_user):
     os.environ["FIXTURE_MODE"] = "true"
-    os.environ["AUTH_REQUIRED"] = "false"
     os.environ["GENAI_AUTH"] = "api_key"
     os.environ["GEMINI_API_KEY"] = "fake_key"
-    resp = client.post("/api/analyze", data={"repository_url": "https://github.com/foo/bar"})
+    resp = client.post(
+        "/api/analyze",
+        data={"repository_url": "https://github.com/foo/bar"},
+        headers=mock_auth_user,
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert data["meta"]["source"] == "fixture"
     assert "Demo data" in data["warnings"]
 
-def test_analyze_invalid_url():
+def test_analyze_invalid_url(mock_auth_user):
     os.environ["FIXTURE_MODE"] = "false"
-    os.environ["AUTH_REQUIRED"] = "false"
     os.environ["GENAI_AUTH"] = "api_key"
     os.environ["GEMINI_API_KEY"] = "fake_key"
-    resp = client.post("/api/analyze", data={"repository_url": "http://not-github.com/a/b"})
+    os.environ["GEMINI_MODEL"] = "test-gemini-model"
+    resp = client.post(
+        "/api/analyze",
+        data={"repository_url": "http://not-github.com/a/b"},
+        headers=mock_auth_user,
+    )
     assert resp.status_code == 400
 
-def test_analyze_valid_mocked(mock_fetch_github_context, mock_gemma_generate):
+def test_analyze_valid_mocked(mock_auth_user, mock_fetch_github_context, mock_gemma_generate):
     os.environ["FIXTURE_MODE"] = "false"
-    os.environ["AUTH_REQUIRED"] = "false"
     os.environ["GENAI_AUTH"] = "api_key"
     os.environ["GEMINI_API_KEY"] = "fake_key"
-    resp = client.post("/api/analyze", data={"repository_url": "https://github.com/foo/bar"})
+    os.environ["GEMINI_MODEL"] = "test-gemini-model"
+    resp = client.post(
+        "/api/analyze",
+        data={"repository_url": "https://github.com/foo/bar"},
+        headers=mock_auth_user,
+    )
     assert resp.status_code == 200
 
-def test_no_silent_fallback_when_model_fails(mock_fetch_github_context):
+def test_no_silent_fallback_when_model_fails(mock_auth_user, mock_fetch_github_context):
     os.environ["FIXTURE_MODE"] = "false"
-    os.environ["AUTH_REQUIRED"] = "false"
     os.environ["GENAI_AUTH"] = "api_key"
     os.environ["GEMINI_API_KEY"] = "fake_key"
+    os.environ["GEMINI_MODEL"] = "test-gemini-model"
     with patch("app.services.gemma.GemmaService.generate_analysis", new_callable=AsyncMock) as mock_gen:
         mock_gen.side_effect = Exception("Model quota exceeded")
-        resp = client.post("/api/analyze", data={"repository_url": "https://github.com/foo/bar"})
+        resp = client.post(
+            "/api/analyze",
+            data={"repository_url": "https://github.com/foo/bar"},
+            headers=mock_auth_user,
+        )
         assert resp.status_code == 429
         assert resp.json()["error"]["code"] == "MODEL_ERROR"
 
 def test_evidence_validation_logic():
     os.environ["GENAI_AUTH"] = "api_key"
     os.environ["GEMINI_API_KEY"] = "fake_key"
+    os.environ["GEMINI_MODEL"] = "test-gemini-model"
     service = GemmaService()
     
     context = {
@@ -152,6 +182,7 @@ def test_evidence_validation_logic():
 def test_different_contexts_produce_different_contributions():
     os.environ["GENAI_AUTH"] = "api_key"
     os.environ["GEMINI_API_KEY"] = "fake_key"
+    os.environ["GEMINI_MODEL"] = "test-gemini-model"
     service = GemmaService()
 
     context_a = {
@@ -292,6 +323,7 @@ def test_analyze_adc_auth(mock_auth):
     mock_creds.quota_project_id = 'test_project'
     mock_auth.return_value = (mock_creds, 'test_project')
     os.environ['GENAI_AUTH'] = 'adc'
+    os.environ['GEMINI_MODEL'] = 'test-gemini-model'
     os.environ.pop('GEMINI_API_KEY', None)
     os.environ.pop('GOOGLE_API_KEY', None)
     svc = gemma_module.GemmaService()
@@ -305,12 +337,12 @@ def test_analyze_adc_auth(mock_auth):
 @patch('app.services.github.GitHubContextBuilder.fetch_specific_files')
 @patch('app.services.github.fetch_github_minimal_context')
 @patch('app.services.gemma.GemmaService.generate_analysis')
-def test_analyze_agentic_mode(mock_generate, mock_minimal, mock_fetch_specific, mock_plan, mock_verify):
+def test_analyze_agentic_mode(mock_generate, mock_minimal, mock_fetch_specific, mock_plan, mock_verify, mock_auth_user):
     os.environ['AGENTIC_MODE'] = 'true'
     os.environ['FIXTURE_MODE'] = 'false'
-    os.environ['AUTH_REQUIRED'] = 'false'
     os.environ['GENAI_AUTH'] = 'api_key'
     os.environ['GEMINI_API_KEY'] = 'fake_key'
+    os.environ['GEMINI_MODEL'] = 'test-gemini-model'
     
     class MockBuilder:
         repo_meta = {}
@@ -336,7 +368,11 @@ def test_analyze_agentic_mode(mock_generate, mock_minimal, mock_fetch_specific, 
     from fastapi.testclient import TestClient
     from app.main import app
     client = TestClient(app)
-    resp = client.post('/api/analyze', data={'repository_url': 'https://github.com/foo/bar'})
+    resp = client.post(
+        '/api/analyze',
+        data={'repository_url': 'https://github.com/foo/bar'},
+        headers=mock_auth_user,
+    )
     assert resp.status_code == 200
     mock_minimal.assert_called_once()
     mock_plan.assert_called_once()
@@ -345,6 +381,7 @@ def test_analyze_agentic_mode(mock_generate, mock_minimal, mock_fetch_specific, 
 def test_analyze_aq_api_key():
     os.environ['GENAI_AUTH'] = 'api_key'
     os.environ['GEMINI_API_KEY'] = 'AQ.test_key_sample_12345'
+    os.environ['GEMINI_MODEL'] = 'test-gemini-model'
     import app.services.gemma as gemma_module
     svc = gemma_module.GemmaService()
     assert svc.auth_mode == 'api_key'

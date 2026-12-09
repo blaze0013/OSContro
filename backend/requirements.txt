@@ -5,5 +5,7 @@ python-dotenv
 httpx
 python-multipart
 google-genai
+google-auth
+groq
 pytest
 Pillow

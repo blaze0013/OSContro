@@ -62,10 +62,19 @@ export async function analyze(
   screenshot?: File,
   options?: { signal?: AbortSignal }
 ): Promise<AnalyzeResponse> {
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    const { MOCK_RESPONSE_NO_SCREENSHOT, MOCK_RESPONSE_WITH_SCREENSHOT } = await import('../data/mocks');
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    return screenshot ? MOCK_RESPONSE_WITH_SCREENSHOT : MOCK_RESPONSE_NO_SCREENSHOT;
+  if (!auth?.currentUser) {
+    throw new ApiRequestError('UNAUTHENTICATED', 'Authentication is required. Please sign in.', undefined, 401);
+  }
+
+  let token: string;
+  try {
+    token = await auth.currentUser.getIdToken();
+  } catch {
+    throw new ApiRequestError('UNAUTHENTICATED', 'Failed to obtain authentication token. Please sign in again.', undefined, 401);
+  }
+
+  if (!token) {
+    throw new ApiRequestError('UNAUTHENTICATED', 'Failed to obtain authentication token. Please sign in again.', undefined, 401);
   }
 
   const formData = new FormData();
@@ -74,17 +83,9 @@ export async function analyze(
     formData.append('screenshot', screenshot);
   }
 
-  const headers: Record<string, string> = {};
-  if (auth?.currentUser) {
-    try {
-      const token = await auth.currentUser.getIdToken();
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-    } catch {
-      // Continue without token
-    }
-  }
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
 
   const res = await fetch(`${API_BASE_URL}/api/analyze`, {
     method: 'POST',

@@ -10,7 +10,7 @@ from pathlib import Path
 _ENV_PATH = Path(__file__).parent / ".env"
 if not _ENV_PATH.exists():
     _ENV_PATH = Path(__file__).parent.parent / ".env"
-load_dotenv(dotenv_path=_ENV_PATH, override=True)
+load_dotenv(dotenv_path=_ENV_PATH, override=False)
 
 
 app = FastAPI(title="OSContro Backend")
@@ -20,7 +20,7 @@ origins = [origin.strip() for origin in cors_origins_str.split(",") if origin.st
 
 from app.services.auth import get_auth_status, get_current_user
 from fastapi import Depends
-from typing import Optional, Dict, Any
+from typing import Dict, Any
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,7 +55,7 @@ app.include_router(analyze.router, prefix="/api")
 
 @app.get("/api/health")
 async def health():
-    model = os.getenv("GEMMA_MODEL", "models/gemma-4-31b-it")
+    model = (os.getenv("GEMINI_MODEL") or os.getenv("GEMMA_MODEL") or "not configured").strip()
     api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip().strip("'\"")
     fixture_env = os.getenv("FIXTURE_MODE", "").lower()
     if fixture_env == "true":
@@ -74,39 +74,30 @@ async def health():
 
 @app.get("/api/health/model")
 async def health_model():
-    model = os.getenv("GEMMA_MODEL", "models/gemma-4-31b-it")
+    model = (os.getenv("GEMINI_MODEL") or "").strip()
     api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip().strip("'\"")
     auth_mode = os.getenv("GENAI_AUTH", "api_key").lower()
-    
+    fixture_env = os.getenv("FIXTURE_MODE", "").lower() == "true"
+
+    if fixture_env:
+        return {"ok": True, "model": model or "fixture", "detail": None}
+
+    if not model:
+        return {
+            "ok": False,
+            "model": "not configured",
+            "detail": "GEMINI_MODEL is not configured"
+        }
+
     if not api_key and auth_mode != "adc":
         return {
             "ok": False,
             "model": model,
-            "detail": "GEMINI_API_KEY is not configured in backend/.env"
+            "detail": "GEMINI_API_KEY is not configured"
         }
-    try:
-        from app.services.gemma import GemmaService
-        svc = GemmaService()
-        await svc.client.aio.models.generate_content(
-            model=svc.model,
-            contents=["Say 'ok'"]
-        )
-        return {"ok": True, "model": svc.model, "detail": None}
-    except APIError as ae:
-        return {"ok": False, "model": model, "detail": ae.detail or ae.message}
-    except Exception as e:
-        from app.services.gemma import GemmaService
-        err = GemmaService._map_error(e)
-        return {"ok": False, "model": model, "detail": err.detail or err.message}
+
+    return {"ok": True, "model": model, "detail": None}
 
 @app.get("/api/me")
-async def get_me(user: Optional[Dict[str, Any]] = Depends(get_current_user)):
-    if user:
-        return user
-    return {
-        "uid": "anonymous",
-        "name": "Anonymous User",
-        "email": "anonymous@example.com",
-        "picture": "",
-        "provider": "none"
-    }
+async def get_me(user: Dict[str, Any] = Depends(get_current_user)):
+    return user

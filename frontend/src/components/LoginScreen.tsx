@@ -3,8 +3,7 @@ import { isFirebaseConfigured } from '../lib/firebase';
 import { ThemeToggle } from './ThemeToggle';
 
 export function LoginScreen() {
-  const { signInWithGoogle, signInWithGitHub, signInAsGuest, error, loading } = useAuth();
-  const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+  const { signInWithGoogle, signInWithGitHub, error, loading } = useAuth();
 
   if (loading) {
     return (
@@ -17,7 +16,7 @@ export function LoginScreen() {
     );
   }
 
-  const showNotConfigured = !USE_MOCK && !isFirebaseConfigured;
+  const showNotConfigured = !isFirebaseConfigured;
 
   return (
     <div className="min-h-screen bg-[var(--color-page)] flex flex-col items-center justify-center p-4 relative">
@@ -44,7 +43,7 @@ export function LoginScreen() {
 
         {showNotConfigured && (
           <div className="bg-[var(--color-notice-bg)] border border-[var(--color-notice-border)] text-[var(--color-notice-text)] text-sm p-4 rounded-lg mb-6">
-            Firebase is not configured. Please set the VITE_FIREBASE_* environment variables or continue as guest below to test with the backend.
+            Firebase is not configured. Please set the VITE_FIREBASE_* environment variables to sign in with Google or GitHub.
           </div>
         )}
 
@@ -79,15 +78,6 @@ export function LoginScreen() {
             </svg>
             Continue with GitHub
           </button>
-
-          {showNotConfigured && (
-            <button
-              onClick={signInAsGuest}
-              className="w-full flex items-center justify-center px-4 py-3 border border-[var(--color-border-strong)] rounded-lg shadow-[var(--shadow-warm)] bg-[var(--color-page)] text-[var(--color-text-primary)] font-medium hover:bg-[var(--color-raised)] transition-colors"
-            >
-              Continue as Guest (Connects to Backend)
-            </button>
-          )}
         </div>
 
         <p className="mt-8 text-xs text-[var(--color-text-secondary)]">

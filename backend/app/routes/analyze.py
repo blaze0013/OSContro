@@ -14,7 +14,7 @@ MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", 5))
 async def analyze(
     repository_url: str = Form(...),
     screenshot: Optional[UploadFile] = File(None),
-    user: Optional[Dict[str, Any]] = Depends(get_current_user)
+    user: Dict[str, Any] = Depends(get_current_user)
 ):
     # Validate URL loosely here, more strictly later
     if not repository_url.startswith("https://github.com/"):
