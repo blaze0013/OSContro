@@ -10,8 +10,8 @@ AI-powered open-source contribution finder that turns any public GitHub reposito
 
 ## Live Demo
 
-- **Frontend (live app):** `<FRONTEND_URL>`
-- **Backend API:** `<BACKEND_URL>` (health check at `/api/health`)
+- **Frontend (live app):** `https://os-contro.vercel.app/`
+- **Backend API:** `https://oscontro.onrender.com` (health check at `/api/health`)
 
 > **Note:** The backend runs on a free tier and may take 30–60 seconds to wake up on the first request.
 
